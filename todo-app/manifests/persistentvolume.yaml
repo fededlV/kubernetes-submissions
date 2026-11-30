@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: todo-app-pv
+spec:
+  storageClassName: todo-app-pv-class # Tiene que coincidir con la del PVC
+  capacity:
+    storage: 1Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  local: 
+    path: /tmp/kube-todo # Carpeta dentro del nodo (se debe crearla antes con docker exec)
+  nodeAffinity: 
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - k3d-k3s-default-agent-0

@@ -12,11 +12,20 @@ spec:
       labels:
         app: todo-app
     spec:
+      volumes:
+        - name: image-cache
+          persistentVolumeClaim:
+            claimName: todo-app-claim
       containers:
         - name: todo-app
-          image: fededlv/todo-app:1.6
+          image: fededlv/todo-app:1.12
           env:
             - name: PORT
               value: "3000"
+            - name: IMAGE_DIR
+              value: /usr/src/app/files
           ports:
             - containerPort: 3000
+          volumeMounts:
+            - name: image-cache
+              mountPath: /usr/src/app/files
