@@ -17,6 +17,7 @@
         ul { list-style: none; padding: 0; text-align: left; }
         li { background: #f8f8f8; border-left: 4px solid #4caf50; border-radius: 4px; padding: .9rem 1rem; margin-bottom: .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
         footer { margin-top: 2rem; color: #777; }
+        .status { color: #e53935; }
     </style>
 </head>
 <body>
@@ -31,11 +32,8 @@
 <div id="counter" class="counter">0/140</div>
 
 <h2>Todos</h2>
-<ul id="todo-list">
-    <li>Learn Kubernetes basics</li>
-    <li>Deploy application to cluster</li>
-    <li>Configure persistent volumes</li>
-</ul>
+<ul id="todo-list"></ul>
+<p id="status" class="status"></p>
 
 <footer>DevOps with Kubernetes 2026</footer>
 
@@ -58,14 +56,54 @@
 
     input.addEventListener("input", validate);
 
-    // Por ahora el botón no envía nada al backend (eso llega en un ejercicio posterior).
-    form.addEventListener("submit", (event) => {
+    const list = document.getElementById("todo-list");
+    const statusMsg = document.getElementById("status");
+
+    // El navegador llama a /todos en el MISMO host: el Ingress lo manda a todo-backend.
+    const API = "/todos";
+
+    function render(todos) {
+        list.innerHTML = "";
+        for (const todo of todos) {
+            const li = document.createElement("li");
+            li.textContent = todo.content; // textContent (no innerHTML) evita inyectar HTML
+            list.appendChild(li);
+        }
+    }
+
+    async function loadTodos() {
+        try {
+            const res = await fetch(API);
+            if (!res.ok) throw new Error(`GET ${API} -> ${res.status}`);
+            render(await res.json());
+            statusMsg.textContent = "";
+        } catch (err) {
+            console.error(err);
+            statusMsg.textContent = "Could not load todos";
+        }
+    }
+
+    form.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (button.disabled) return;
-        console.log("Todo (todavía no se envía):", input.value.trim());
-        input.value = "";
+        button.disabled = true;
+        try {
+            const res = await fetch(API, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ content: input.value.trim() }),
+            });
+            if (!res.ok) throw new Error(`POST ${API} -> ${res.status}`);
+            input.value = "";
+            await loadTodos(); // vuelve a pedir la lista al backend
+        } catch (err) {
+            console.error(err);
+            statusMsg.textContent = "Could not create todo";
+        }
         validate();
     });
+
+    loadTodos();
 </script>
 </body>
 </html>

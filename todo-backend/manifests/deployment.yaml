@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: todo-backend-dep
+spec:
+  replicas: 1 #Los todos están en memoria: con 2 réplicas cada pod tendría su propia lista vacía y la experiencia sería rara.
+  selector:
+    matchLabels:
+      app: todo-backend
+  template:
+    metadata:
+      labels:
+        app: todo-backend
+    spec:
+      containers:
+      - name: todo-backend
+        image: fededlv/todo-backend:2.2
+        env:
+        - name: PORT
+          value: "3000"
+        ports:
+        - containerPort: 3000

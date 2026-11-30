@@ -4,8 +4,14 @@ Servidor HTTP en Go que sirve una página HTML en `/` y una imagen aleatoria de
 [Lorem Picsum](https://picsum.photos) en `/image`.
 
 La página tiene un input para nuevos todos (máximo 140 caracteres, validado en el
-navegador), un botón **Send** que todavía no envía nada al backend y una lista de
-todos hardcodeados.
+navegador) y la lista de todos. Los todos **no** los guarda este servicio: el JavaScript
+de la página llama a `GET /todos` y `POST /todos`, y el Ingress manda esos pedidos al
+servicio [todo-backend](../todo-backend).
+
+```
+browser ──GET html / js / image──▶ Ingress "/"       ──▶ todo-app-svc     ──▶ todo-app
+browser ──GET/POST /todos────────▶ Ingress "/todos"  ──▶ todo-backend-svc ──▶ todo-backend
+```
 
 | Variable    | Default                       | Uso                                  |
 |-------------|-------------------------------|--------------------------------------|
@@ -20,11 +26,12 @@ todos hardcodeados.
 ```
 PORT=3000 go run .
 ```
+Sin Ingress, `/todos` no llega al backend: la lista sale vacía con "Could not load todos".
 
 ## Image
 ```
-docker build -t fededlv/todo-app:1.13 .
-docker push fededlv/todo-app:1.13
+docker build -t fededlv/todo-app:2.2 .
+docker push fededlv/todo-app:2.2
 ```
 
 ## Deploy in Kubernetes (k3d)
@@ -45,8 +52,9 @@ kubectl apply -f manifests/
 kubectl rollout status deployment/todo-app-dep
 ```
 
-Aplicar los manifiestos (PV + PVC + Deployment + Service ClusterIP + Ingress):
+Aplicar los manifiestos (PV + PVC + Deployment + Service ClusterIP + Ingress) junto con el backend:
 ```
+kubectl apply -f ../todo-backend/manifests/
 kubectl apply -f manifests/
 kubectl get pv,pvc,pods,svc,ing
 ```
@@ -66,5 +74,6 @@ docker exec k3d-k3s-default-agent-0 ls -l /tmp/kube-todo
 ## Clean up
 ```
 kubectl delete -f manifests/
+kubectl delete -f ../todo-backend/manifests/
 ```
 Un PV en estado `Released` no se vuelve a vincular solo: borrarlo y crearlo de nuevo.

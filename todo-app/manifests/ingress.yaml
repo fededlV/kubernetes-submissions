@@ -6,10 +6,19 @@ spec:
   rules:
     - http:
         paths:
-          - path: /
+        # API de todos -> todo-backend (el path más específico gana)
+          - path: /todos
             pathType: Prefix
             backend:
               service:
-                name: todo-app-svc
+                name: todo-backend-svc
                 port:
+                  number: 2345
+          # HTML + Imagen -> todo-app
+          - path: /
+            pathType: Prefix
+            backend: 
+              service:
+                name: todo-app-svc
+                port: 
                   number: 2345

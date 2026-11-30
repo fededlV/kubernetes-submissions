@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: todo-backend-svc
+spec:
+  type: ClusterIP
+  selector:
+    app: todo-backend # Pods del Deployment todo-backend-dep
+  ports:
+    - port: 2345 # Puerto del service dentro del cluster
+      protocol: TCP
+      targetPort: 3000 # Puerto del contenedor
