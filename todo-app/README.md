@@ -3,10 +3,9 @@
 Servidor HTTP en Go que sirve una página HTML en `/` y una imagen aleatoria de
 [Lorem Picsum](https://picsum.photos) en `/image`.
 
-La imagen se guarda en `IMAGE_DIR` (un PersistentVolume en Kubernetes) y se mantiene
-durante 10 minutos. Cuando vence, se sirve la vieja una vez más mientras se descarga
-la nueva en segundo plano; la siguiente request ya recibe la nueva. La edad se toma del
-`mtime` del archivo, así que sobrevive a reinicios del contenedor.
+La página tiene un input para nuevos todos (máximo 140 caracteres, validado en el
+navegador), un botón **Send** que todavía no envía nada al backend y una lista de
+todos hardcodeados.
 
 | Variable    | Default                       | Uso                                  |
 |-------------|-------------------------------|--------------------------------------|
@@ -24,8 +23,8 @@ PORT=3000 go run .
 
 ## Image
 ```
-docker build -t fededlv/todo-app:1.12 .
-docker push fededlv/todo-app:1.12
+docker build -t fededlv/todo-app:1.13 .
+docker push fededlv/todo-app:1.13
 ```
 
 ## Deploy in Kubernetes (k3d)
@@ -37,6 +36,13 @@ k3d cluster create --port 8081:80@loadbalancer --agents 2
 Crear la carpeta del PersistentVolume en el nodo:
 ```
 docker exec k3d-k3s-default-agent-0 mkdir -p /tmp/kube-todo
+```
+
+## Update
+Con el cluster ya creado, alcanza con cambiar el tag de la imagen y aplicar:
+```
+kubectl apply -f manifests/
+kubectl rollout status deployment/todo-app-dep
 ```
 
 Aplicar los manifiestos (PV + PVC + Deployment + Service ClusterIP + Ingress):

@@ -5,14 +5,67 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Todo App</title>
     <style>
-        body { font-family: system-ui, sans-serif; max-width: 480px; margin: 3rem auto; padding: 0 1rem; text-align: center; }
-        img { width: 100%; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
-        p { color: #555; }
+        body { font-family: system-ui, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; text-align: center; color: #333; }
+        .picture { width: 100%; max-width: 400px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+        form { display: flex; gap: .75rem; margin: 2.5rem 0 .25rem; }
+        input { flex: 1; padding: .6rem .8rem; font-size: 1rem; border: 2px solid #4caf50; border-radius: 4px; }
+        input.invalid { border-color: #e53935; }
+        button { padding: .6rem 1.2rem; font-size: 1rem; color: #fff; background: #4caf50; border: none; border-radius: 4px; cursor: pointer; }
+        button:disabled { background: #a5d6a7; cursor: not-allowed; }
+        .counter { text-align: right; font-size: .85rem; color: #777; }
+        .counter.invalid { color: #e53935; }
+        ul { list-style: none; padding: 0; text-align: left; }
+        li { background: #f8f8f8; border-left: 4px solid #4caf50; border-radius: 4px; padding: .9rem 1rem; margin-bottom: .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+        footer { margin-top: 2rem; color: #777; }
     </style>
 </head>
 <body>
 <h1>Todo App</h1>
-<img src="/image" alt="Random image from Lorem Picsum">
-<p>DevOps with Kubernetes 2026</p>
+<img class="picture" src="/image" alt="Random image from Lorem Picsum">
+
+<form id="todo-form">
+    <input id="todo-input" type="text" maxlength="140"
+           placeholder="Enter a new todo (max 140 characters)" autocomplete="off">
+    <button id="send-button" type="submit" disabled>Send</button>
+</form>
+<div id="counter" class="counter">0/140</div>
+
+<h2>Todos</h2>
+<ul id="todo-list">
+    <li>Learn Kubernetes basics</li>
+    <li>Deploy application to cluster</li>
+    <li>Configure persistent volumes</li>
+</ul>
+
+<footer>DevOps with Kubernetes 2026</footer>
+
+<script>
+    const MAX_LENGTH = 140;
+    const form = document.getElementById("todo-form");
+    const input = document.getElementById("todo-input");
+    const button = document.getElementById("send-button");
+    const counter = document.getElementById("counter");
+
+    // Valida en cada tecla: vacío o más de 140 caracteres -> botón deshabilitado.
+    function validate() {
+        const length = input.value.trim().length;
+        const tooLong = input.value.length > MAX_LENGTH;
+        counter.textContent = `${input.value.length}/${MAX_LENGTH}`;
+        counter.classList.toggle("invalid", tooLong);
+        input.classList.toggle("invalid", tooLong);
+        button.disabled = length === 0 || tooLong;
+    }
+
+    input.addEventListener("input", validate);
+
+    // Por ahora el botón no envía nada al backend (eso llega en un ejercicio posterior).
+    form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (button.disabled) return;
+        console.log("Todo (todavía no se envía):", input.value.trim());
+        input.value = "";
+        validate();
+    });
+</script>
 </body>
 </html>
