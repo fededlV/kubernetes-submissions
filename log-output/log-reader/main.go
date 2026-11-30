@@ -2,11 +2,34 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 )
+
+// Client with a timeout so a slow ping-pong doesn't hang our handler.
+var client = &http.Client{Timeout: 2 * time.Second}
+
+// fetchPings asks the Ping-pong app for the current number of pongs.
+func fetchPings(url string) (string, error) {
+	resp, err := client.Get(url)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("unexpected status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(body)), nil
+}
 
 func main() {
 	// (A) Same env-var pattern as the writer, plus the port.
@@ -14,9 +37,10 @@ func main() {
 	if filePath == "" {
 		filePath = "/usr/src/app/files/output.log"
 	}
-	countFile := os.Getenv("COUNT_FILE")
-	if countFile == "" {
-		countFile = "/usr/src/app/files/pingpong.txt"
+	// Ping-pong is reached through its Service name (Kubernetes DNS).
+	pingsURL := os.Getenv("PINGS_URL")
+	if pingsURL == "" {
+		pingsURL = "http://ping-pong-svc:2345/pings"
 	}
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -37,16 +61,19 @@ func main() {
 		lines := strings.Split(strings.TrimSpace(string(data)), "\n")
 		last := lines[len(lines)-1]
 
-		count := "0" // if ping-pong hasn't received requests yet, the file doesn't exist
-		if c, err := os.ReadFile(countFile); err == nil {
-			count = strings.TrimSpace(string(c))
+		// (E) Ask Ping-pong over HTTP instead of reading a shared file.
+		count, err := fetchPings(pingsURL)
+		if err != nil {
+			log.Printf("ping-pong request error: %v", err)
+			http.Error(w, "ping-pong not available", http.StatusBadGateway)
+			return
 		}
 
-		// (E) Send the content back as plain text.
+		// (F) Send the content back as plain text.
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintf(w, "%s.\nPing / Pongs: %s\n", last, count)
 	})
 
-	log.Printf("log-reader listening on :%s, reading %s", port, filePath)
+	log.Printf("log-reader listening on :%s, reading %s, pings from %s", port, filePath, pingsURL)
 	log.Fatal(http.ListenAndServe(":"+port, nil))
 }

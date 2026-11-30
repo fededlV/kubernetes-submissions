@@ -12,15 +12,15 @@ spec:
       labels:
         app: log-output
     spec:
-      # Declare the volume ONCE, at pod level
+      # Volume shared only by the two containers of THIS pod. 
+      # Ping-pong is no longer shared through a volume: it is reached over HTTP.
       volumes:
         - name: shared-files
-          persistentVolumeClaim:
-            claimName: shared-claim
+          emptyDir: {}
       # Two entries under containers = two containers in the same pod
       containers:
         - name: log-writer
-          image: fededlv/log-output-writer:1.11
+          image: fededlv/log-output-writer:2.1
           env:
             - name: LOG_FILE
               value: /usr/src/app/files/output.log
@@ -29,10 +29,12 @@ spec:
             - name: shared-files
               mountPath: /usr/src/app/files
         - name: log-reader
-          image: fededlv/log-output-reader:1.11
+          image: fededlv/log-output-reader:2.1
           env:
             - name: LOG_FILE
               value: /usr/src/app/files/output.log
+            - name: PINGS_URL
+              value: http://ping-pong-svc:2345/pings # Service name + port of ping-pong
             - name: PORT
               value: "3000"
           ports:
