@@ -34,16 +34,19 @@ docker build -t fededlv/todo-app:2.2 .
 docker push fededlv/todo-app:2.2
 ```
 
-## Deploy in Kubernetes (k3d)
-Cluster con el puerto 80 del load balancer expuesto:
+## Deploy in Kubernetes
 ```
-k3d cluster create --port 8081:80@loadbalancer --agents 2
+kubectl apply -f manifests/namespace.yaml
+kubectl apply -f manifests/
+kubectl get pods -n project
+kubectl logs -f deployment/todo-app-dep -n project
 ```
 
-Crear la carpeta del PersistentVolume en el nodo:
+## Test with port-forward
 ```
-docker exec k3d-k3s-default-agent-0 mkdir -p /tmp/kube-todo
+kubectl port-forward -n project deployment/todo-app-dep 3003:3000
 ```
+Abrir http://localhost:3003 en el navegador.
 
 ## Update
 Con el cluster ya creado, alcanza con cambiar el tag de la imagen y aplicar:
