@@ -3,36 +3,79 @@ package main
 import (
 	"embed"
 	"fmt"
+	"html/template"
 	"io"
-	"io/fs"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 )
 
-//go:embed static
+//go:embed static/index.html
 var staticFiles embed.FS
 
-// Configurables por env para poder probar rápido (p. ej. IMAGE_TTL=30s).
-var (
-	imageURL = getenv("IMAGE_URL", "https://picsum.photos/1200")
-	imageTTL = 10 * time.Minute
-)
+// config reúne TODA la configuración de la app. Nada está escrito en el código:
+// cada valor sale de una variable de entorno que define Kubernetes
+// (en el Deployment o en el ConfigMap todo-app-config).
+type config struct {
+	Port         string        // PORT: puerto HTTP del contenedor
+	ImageDir     string        // IMAGE_DIR: carpeta (volumen persistente) donde se cachea la imagen
+	ImageURL     string        // IMAGE_URL: de dónde se descarga la imagen
+	ImageTTL     time.Duration // IMAGE_TTL: cada cuánto se renueva la imagen
+	FetchTimeout time.Duration // IMAGE_FETCH_TIMEOUT: timeout de la descarga
+	TodosURL     string        // TODOS_API_URL: URL que usa el navegador para la API de todos
+	MaxLength    int           // TODO_MAX_LENGTH: largo máximo de un todo (validación en el navegador)
+}
 
-func getenv(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
+// mustEnv devuelve el valor de la variable o corta el arranque si falta.
+// Sin valores por defecto escondidos en el código: si falta config, el pod
+// falla al arrancar y el error se ve enseguida en `kubectl logs`.
+func mustEnv(key string) string {
+	v := os.Getenv(key)
+	if v == "" {
+		log.Fatalf("missing required environment variable %s", key)
 	}
-	return def
+	return v
+}
+
+func mustDuration(key string) time.Duration {
+	d, err := time.ParseDuration(mustEnv(key))
+	if err != nil {
+		log.Fatalf("invalid %s: %v", key, err)
+	}
+	return d
+}
+
+func mustInt(key string) int {
+	n, err := strconv.Atoi(mustEnv(key))
+	if err != nil || n <= 0 {
+		log.Fatalf("invalid %s: must be a positive integer", key)
+	}
+	return n
+}
+
+func loadConfig() config {
+	return config{
+		Port:         mustEnv("PORT"),
+		ImageDir:     mustEnv("IMAGE_DIR"),
+		ImageURL:     mustEnv("IMAGE_URL"),
+		ImageTTL:     mustDuration("IMAGE_TTL"),
+		FetchTimeout: mustDuration("IMAGE_FETCH_TIMEOUT"),
+		TodosURL:     mustEnv("TODOS_API_URL"),
+		MaxLength:    mustInt("TODO_MAX_LENGTH"),
+	}
 }
 
 // imageCache guarda la imagen en disco (dentro del volumen persistente).
 // La "edad" de la imagen se toma del mtime del archivo, así sobrevive a reinicios del contenedor.
 type imageCache struct {
 	path       string
+	url        string
+	ttl        time.Duration
+	client     *http.Client
 	mu         sync.Mutex
 	refreshing bool
 }
@@ -40,14 +83,13 @@ type imageCache struct {
 // fetch descarga una imagen nueva y la escribe de forma atómica (tmp + rename),
 // para que nunca se sirva un archivo a medio escribir.
 func (c *imageCache) fetch() error {
-	client := &http.Client{Timeout: 15 * time.Second}
-	resp, err := client.Get(imageURL) // picsum redirige; el cliente sigue el redirect solo
+	resp, err := c.client.Get(c.url) // picsum redirige; el cliente sigue el redirect solo
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("picsum respondió %s", resp.Status)
+		return fmt.Errorf("image source responded %s", resp.Status)
 	}
 
 	tmp := c.path + ".tmp"
@@ -84,7 +126,7 @@ func (c *imageCache) ensure() error {
 		return err
 	}
 
-	if time.Since(info.ModTime()) > imageTTL {
+	if time.Since(info.ModTime()) > c.ttl {
 		c.mu.Lock()
 		if !c.refreshing {
 			c.refreshing = true
@@ -113,28 +155,30 @@ func (c *imageCache) handler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	port := getenv("PORT", "8080")
-	imageDir := getenv("IMAGE_DIR", "./files")
-	if v := os.Getenv("IMAGE_TTL"); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil {
-			log.Fatalf("IMAGE_TTL inválido: %v", err)
-		}
-		imageTTL = d
-	}
-	if err := os.MkdirAll(imageDir, 0o755); err != nil {
+	cfg := loadConfig()
+
+	if err := os.MkdirAll(cfg.ImageDir, 0o755); err != nil {
 		log.Fatal(err)
 	}
 
-	static, err := fs.Sub(staticFiles, "static")
-	if err != nil {
-		log.Fatal(err)
-	}
+	// El HTML es un template: el navegador no puede leer variables de entorno,
+	// así que el servidor le "inyecta" la config (URL de la API, largo máximo).
+	page := template.Must(template.ParseFS(staticFiles, "static/index.html"))
 
-	cache := &imageCache{path: filepath.Join(imageDir, "image.jpg")}
+	cache := &imageCache{
+		path:   filepath.Join(cfg.ImageDir, "image.jpg"),
+		url:    cfg.ImageURL,
+		ttl:    cfg.ImageTTL,
+		client: &http.Client{Timeout: cfg.FetchTimeout},
+	}
 
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.FS(static)))
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := page.Execute(w, cfg); err != nil {
+			log.Printf("template error: %v", err)
+		}
+	})
 	mux.HandleFunc("/image", cache.handler)
 
 	// Solo para pruebas: simula que el contenedor se cae.
@@ -152,8 +196,9 @@ func main() {
 		}()
 	})
 
-	log.Printf("Server started in port %s (images in %s, TTL %s)", port, imageDir, imageTTL)
-	if err := http.ListenAndServe(":"+port, mux); err != nil {
+	log.Printf("Server started in port %s (images in %s from %s, TTL %s, todos API %s)",
+		cfg.Port, cfg.ImageDir, cfg.ImageURL, cfg.ImageTTL, cfg.TodosURL)
+	if err := http.ListenAndServe(":"+cfg.Port, mux); err != nil {
 		log.Fatal(err)
 	}
 }

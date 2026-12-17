@@ -4,7 +4,7 @@ metadata:
   name: todo-app-dep
   namespace: project
 spec:
-  replicas: 1
+  replicas: 1 
   selector:
     matchLabels:
       app: todo-app
@@ -19,12 +19,24 @@ spec:
             claimName: todo-app-claim
       containers:
         - name: todo-app
-          image: fededlv/todo-app:2.2
+          image: fededlv/todo-app:2.6
+          # Config ligada a ESTE manifiesto: el puerto va con containerPort
+          # y la carpeta con el mountPath del volumen.
           env:
             - name: PORT
               value: "3000"
             - name: IMAGE_DIR
               value: /usr/src/app/files
+            # Una sola calve tomada dl ConfigMap del backend: así el largo máximo se define en un lugar y lo comparten las dos apps.
+            - name: TODO_MAX_LENGTH
+              valueFrom:
+                configMapKeyRef:
+                  name: todo-backend-config
+                  key: TODO_MAX_LENGTH
+          # Todas las claves de todo-app-config pasan a ser variables de entorno.
+          envFrom:
+            - configMapRef:
+                name: todo-app-config  
           ports:
             - containerPort: 3000
           volumeMounts:

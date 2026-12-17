@@ -2,15 +2,15 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
 )
-
-const maxLength = 140
 
 // Todo es lo que se guarda y lo que viaja como JSON.
 type Todo struct {
@@ -49,11 +49,28 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-func main() {
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "3000"
+// mustEnv devuelve el valor de la variable o corta el arranque si falta.
+// Toda la config viene de Kubernetes (Deployment / ConfigMap), no del código.
+func mustEnv(key string) string {
+	v := os.Getenv(key)
+	if v == "" {
+		log.Fatalf("missing required environment variable %s", key)
 	}
+	return v
+}
+
+func mustInt(key string) int {
+	n, err := strconv.Atoi(mustEnv(key))
+	if err != nil || n <= 0 {
+		log.Fatalf("invalid %s: must be a positive integer", key)
+	}
+	return n
+}
+
+func main() {
+	port := mustEnv("PORT")                   // puerto HTTP del contenedor
+	maxLength := mustInt("TODO_MAX_LENGTH")   // largo máximo de un todo
+	maxBodyBytes := mustInt("MAX_BODY_BYTES") // tamaño máximo del body de un POST
 
 	s := &store{todos: []Todo{}}
 	mux := http.NewServeMux()
@@ -68,7 +85,7 @@ func main() {
 		var body struct {
 			Content string `json:"content"`
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 4096)
+		r.Body = http.MaxBytesReader(w, r.Body, int64(maxBodyBytes))
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
 			return
@@ -76,7 +93,7 @@ func main() {
 		content := strings.TrimSpace(body.Content)
 		// Se valida también acá: la validación del navegador se puede saltear con curl.
 		if content == "" || utf8.RuneCountInString(content) > maxLength {
-			http.Error(w, "content must be 1-140 characters", http.StatusBadRequest)
+			http.Error(w, fmt.Sprintf("content must be 1-%d characters", maxLength), http.StatusBadRequest)
 			return
 		}
 		t := s.add(content)
@@ -84,6 +101,6 @@ func main() {
 		writeJSON(w, http.StatusCreated, t)
 	})
 
-	log.Printf("todo-backend listening on :%s", port)
+	log.Printf("todo-backend listening on :%s (max length %d)", port, maxLength)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
 }

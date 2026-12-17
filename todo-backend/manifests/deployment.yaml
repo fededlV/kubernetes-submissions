@@ -15,9 +15,13 @@ spec:
     spec:
       containers:
       - name: todo-backend
-        image: fededlv/todo-backend:2.2
+        image: fededlv/todo-backend:2.6
+        # El puerto va en el Deployment, junto a containerPort (tienen que coincidir)
         env:
         - name: PORT
           value: "3000"
+        envFrom:
+        - configMapRef:
+            name: todo-backend-config
         ports:
         - containerPort: 3000
