@@ -18,6 +18,14 @@ spec:
       volumes:
         - name: shared-files
           emptyDir: {}
+      # Volume built from the ConfigMap: each key under data becomes a file.
+      # With "items" we pick only information.txt (MESSAGE goes as env var).
+        - name: config-volume
+          configMap:
+            name: log-output-config
+            items: 
+              - key: information.txt
+                path: information.txt 
       # Two entries under containers = two containers in the same pod
       containers:
         - name: log-writer
@@ -30,8 +38,16 @@ spec:
             - name: shared-files
               mountPath: /usr/src/app/files
         - name: log-reader
-          image: fededlv/log-output-reader:2.1
+          image: fededlv/log-output-reader:2.5
+          # Env variable taken from a key of the ConfigMap
           env:
+            - name: MESSAGE
+              valueFrom:
+                configMapKeyRef:
+                  name: log-output-config
+                  key: MESSAGE
+            - name: INFO_FILE
+              value: /usr/src/app/config/information.txt
             - name: LOG_FILE
               value: /usr/src/app/files/output.log
             - name: PINGS_URL
@@ -44,4 +60,8 @@ spec:
           volumeMounts:
             - name: shared-files
               mountPath: /usr/src/app/files
+              readOnly: true
+            # Mount the ConfigMap volume in its own folder.
+            - name: config-volume
+              mountPath: /usr/src/app/config
               readOnly: true

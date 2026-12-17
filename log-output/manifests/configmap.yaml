@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: 
+  name: log-output-config
+  namespace: exercises
+data:
+  # Key-value "property-like": will be injected as an env variable
+  MESSAGE: "new text"
+  # Key-value "file-like": the key is the file name, the value its content.
+  # Mounted as a volume, it becomes a file /usr/src/app/config/information.txt
+  information.txt: |
+    this text is from file

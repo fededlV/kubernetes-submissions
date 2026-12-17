@@ -31,6 +31,18 @@ func fetchPings(url string) (string, error) {
 	return strings.TrimSpace(string(body)), nil
 }
 
+// readInfoFile reads the file that comes from the ConfigMap volume.
+// It is read on every request: if the ConfigMap changes, the kubelet
+// updates the mounted file and the new content shows up without a restart.
+func readInfoFile(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		log.Printf("info file error: %v", err)
+		return "(file not available)"
+	}
+	return strings.TrimSpace(string(data))
+}
+
 func main() {
 	// (A) Same env-var pattern as the writer, plus the port.
 	filePath := os.Getenv("LOG_FILE")
@@ -46,6 +58,14 @@ func main() {
 	if port == "" {
 		port = "3000"
 	}
+	// File mounted from the ConfigMap (information.txt).
+	infoFile := os.Getenv("INFO_FILE")
+	if infoFile == "" {
+		infoFile = "/usr/src/app/config/information.txt"
+	}
+	// Env variable injected from the ConfigMap. Env vars are read ONCE,
+	// when the container starts: a change needs a pod restart.
+	message := os.Getenv("MESSAGE")
 
 	// (B) Register a handler for GET requests.
 	http.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
@@ -69,11 +89,13 @@ func main() {
 			return
 		}
 
-		// (F) Send the content back as plain text.
+		// (F) Send the content back as plain text, now with the ConfigMap data first.
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprintf(w, "file content: %s\n", readInfoFile(infoFile))
+		fmt.Fprintf(w, "env variable: MESSAGE=%s\n", message)
 		fmt.Fprintf(w, "%s.\nPing / Pongs: %s\n", last, count)
 	})
 
-	log.Printf("log-reader listening on :%s, reading %s, pings from %s", port, filePath, pingsURL)
+	log.Printf("log-reader listening on :%s, reading %s and %s, pings from %s", port, filePath, infoFile, pingsURL)
 	log.Fatal(http.ListenAndServe(":"+port, nil))
 }
