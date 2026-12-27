@@ -1,43 +1,32 @@
 # Ping-pong
 
-Servidor HTTP en Go con un contador **en memoria** (se reinicia si se reinicia el pod).
+Servidor HTTP en Go con un contador guardado en **PostgreSQL**. El valor se conserva aunque se reinicien la app o la base.
 
 - `GET /pingpong`: responde `pong N` e incrementa el contador. Expuesto por el Ingress.
-- `GET /pings`: responde solo el número de pongs (`N`) **sin** incrementarlo.
-  Lo usa "Log output" desde dentro del cluster vía `http://ping-pong-svc:2345/pings`.
+- `GET /pings`: responde solo el número de pongs, **sin** incrementarlo. Lo usa "Log output".
 
-El puerto se toma de la variable de entorno `PORT` (por defecto 3000).
+Postgres corre como StatefulSet de una réplica, con un volumen creado por `local-path`.
 
-```
-browser ──GET /pingpong──▶ ping-pong
-browser ──GET /─────────▶ log-output ──GET /pings──▶ ping-pong
-```
-
-## Run locally
-```
-PORT=3000 go run .
-curl http://localhost:3000/pingpong   # pong 0
-curl http://localhost:3000/pingpong   # pong 1
-curl http://localhost:3000/pings      # 2
-```
+## Environment variables
+`PORT`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_DB` y `POSTGRES_PASSWORD` (esta última sale del Secret `postgres-secret`).
 
 ## Image
 ```
-docker build -t fededlv/ping-pong:2.1 .
-docker push fededlv/ping-pong:2.1
+docker build -t fededlv/ping-pong:2.7 .
+docker push fededlv/ping-pong:2.7
 ```
 
-## Deploy in Kubernetes (k3d)
-Comparte el Ingress con "Log output": `/` va a log-output y `/pingpong` a ping-pong.
-El Ingress está en `log-output/manifests/ingress.yaml`.
+## Deploy in Kubernetes
+El Secret no está en el repositorio: hay que crearlo antes.
 ```
+kubectl create secret generic postgres-secret -n exercises --from-literal=POSTGRES_PASSWORD=<password>
 kubectl apply -f manifests/
-kubectl apply -f ../log-output/manifests/
-kubectl get pods,svc,ing
 curl http://localhost:8081/pingpong
 ```
 
 ## Clean up
 ```
 kubectl delete -f manifests/
+kubectl delete pvc postgres-data-postgres-stset-0 -n exercises
+kubectl delete secret postgres-secret -n exercises
 ```

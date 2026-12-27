@@ -15,9 +15,22 @@ spec:
     spec:
       containers:
         - name: ping-pong
-          image: fededlv/ping-pong:2.1
+          image: fededlv/ping-pong:2.7
           env:
             - name: PORT
               value: "3000"
+            - name: POSTGRES_HOST
+              value: postgres-svc # Service name of the database
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_DB
+              value: pingpong
+            - name: POSTGRES_PASSWORD # Same Secret that Postgres uses
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_PASSWORD
           ports:
             - containerPort: 3000
