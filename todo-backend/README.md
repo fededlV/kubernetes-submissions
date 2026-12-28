@@ -18,6 +18,14 @@ browser ──/todos──▶ Ingress ──▶ todo-backend-svc ──▶ todo-
 - ConfigMap `todo-db-config`: `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_DB`
 - Secret `todo-db-secret`: `POSTGRES_PASSWORD` (no está en el repositorio)
 
+## Wikipedia reminder (CronJob)
+Cada hora, `wikipedia-todo-cronjob` pide un artículo aleatorio a Wikipedia y crea el todo `Read <URL>`.
+Para ejecutarlo sin esperar:
+```
+kubectl create job wikipedia-test --from=cronjob/wikipedia-todo-cronjob -n project
+kubectl logs job/wikipedia-test -n project
+```
+
 ## Image
 ```
 docker build -t fededlv/todo-backend:2.8 .
@@ -40,4 +48,5 @@ kubectl delete service/todo-backend-svc service/todo-db-svc -n project
 kubectl delete configmap/todo-backend-config configmap/todo-db-config secret/todo-db-secret -n project
 # Borra los datos:
 kubectl delete pvc todo-db-data-todo-db-stset-0 -n project
+kubectl delete cronjob/wikipedia-todo-cronjob -n project
 ```
