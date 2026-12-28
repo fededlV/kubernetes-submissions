@@ -6,6 +6,6 @@ metadata:
 data:
   # Regla de negocio: largo máximo de un todo.
   # La usa el backend (validación real) y también todo-app (validación en el navegador)
-  TODO_MAX_LENGTH: "20"
+  TODO_MAX_LENGTH: "140"
   # Tamaño máximo del body de un POST /todos
   MAX_BODY_BYTES: "4096"

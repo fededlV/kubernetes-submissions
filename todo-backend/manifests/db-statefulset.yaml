@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: todo-db-stset
+  namespace: project
+spec:
+  serviceName: todo-db-svc # Headless Service que da nombre DNS a los pods
+  replicas: 1
+  selector:
+    matchLabels:
+      app: todo-db
+  template:
+    metadata:
+      labels:
+        app: todo-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          ports:
+            - containerPort: 5432
+          env:
+            # La imagen crea este usuario y esta base en el primer arranque.
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: todo-db-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: todo-db-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: todo-db-secret
+                  key: POSTGRES_PASSWORD
+          volumeMounts:
+            - name: todo-db-data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates: # Un PVC por pod: todo-db-data-todo-db-stset-0
+    - metadata:
+        name: todo-db-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path # Dynamic provisioning de k3s
+        resources:
+          requests:
+            storage: 100Mi

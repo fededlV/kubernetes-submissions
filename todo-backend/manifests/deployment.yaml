@@ -4,7 +4,7 @@ metadata:
   name: todo-backend-dep
   namespace: project
 spec:
-  replicas: 1 #Los todos están en memoria: con 2 réplicas cada pod tendría su propia lista vacía y la experiencia sería rara.
+  replicas: 1 # Los todos están en Postgres: ahora se podría escalar sin perder datos.
   selector:
     matchLabels:
       app: todo-backend
@@ -15,13 +15,21 @@ spec:
     spec:
       containers:
       - name: todo-backend
-        image: fededlv/todo-backend:2.6
-        # El puerto va en el Deployment, junto a containerPort (tienen que coincidir)
+        image: fededlv/todo-backend:2.8
         env:
+        # El puerto va en el Deployment, junto a containerPort (tienen que coincidir)
         - name: PORT
           value: "3000"
+        # Dato sensible: sale del Secret, no de un ConfigMap
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: todo-db-secret
+              key: POSTGRES_PASSWORD
         envFrom:
         - configMapRef:
-            name: todo-backend-config
+            name: todo-backend-config # TODO_MAX_LENGTH, MAX_BODY_BYTES
+        - configMapRef:
+            name: todo-db-config # POSTGRES_HOST, PORT, USER, DB
         ports:
         - containerPort: 3000

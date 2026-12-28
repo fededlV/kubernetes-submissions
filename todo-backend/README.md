@@ -1,44 +1,43 @@
 # Todo backend
 
-Servicio en Go que guarda los todos del proyecto **en memoria** (se pierden si el pod
-se reinicia; más adelante se reemplaza por una base de datos).
+Servicio en Go que guarda los todos del proyecto en **PostgreSQL**. Se conservan aunque se reinicien el backend o la base.
 
-| Método | Path     | Body                     | Respuesta                                 |
-|--------|----------|--------------------------|-------------------------------------------|
-| GET    | `/todos` | —                        | `200` `[{"id":1,"content":"..."}]`        |
-| POST   | `/todos` | `{"content":"..."}`      | `201` `{"id":1,"content":"..."}` / `400`  |
+| Método | Path     | Body                | Respuesta                                      |
+|--------|----------|---------------------|------------------------------------------------|
+| GET    | `/todos` | —                   | `200` `[{"id":1,"content":"..."}]`             |
+| POST   | `/todos` | `{"content":"..."}` | `201` `{"id":1,"content":"..."}` / `400`       |
 
-`content` tiene que tener entre 1 y 140 caracteres (se valida también en el servidor).
-El puerto se toma de `PORT` (por defecto 3000).
+Si la base no está disponible, responde `503`. El largo máximo de `content` sale de `TODO_MAX_LENGTH`.
 
 ```
-browser ──GET html / js / image──▶ Ingress "/"       ──▶ todo-app-svc     ──▶ todo-app
-browser ──GET/POST /todos────────▶ Ingress "/todos"  ──▶ todo-backend-svc ──▶ todo-backend
+browser ──/todos──▶ Ingress ──▶ todo-backend-svc ──▶ todo-backend ──▶ todo-db-svc ──▶ Postgres
 ```
 
-## Run locally
-```
-PORT=3001 go run .
-curl localhost:3001/todos
-curl -X POST -H 'Content-Type: application/json' -d '{"content":"Learn Kubernetes"}' localhost:3001/todos
-```
+## Configuration
+- ConfigMap `todo-backend-config`: `TODO_MAX_LENGTH`, `MAX_BODY_BYTES`
+- ConfigMap `todo-db-config`: `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_DB`
+- Secret `todo-db-secret`: `POSTGRES_PASSWORD` (no está en el repositorio)
 
 ## Image
 ```
-docker build -t fededlv/todo-backend:2.2 .
-docker push fededlv/todo-backend:2.2
+docker build -t fededlv/todo-backend:2.8 .
+docker push fededlv/todo-backend:2.8
 ```
 
-## Deploy in Kubernetes (k3d)
-El Ingress está en `todo-app/manifests/ingress.yaml` y manda `/todos` a este servicio.
+## Deploy in Kubernetes
 ```
+kubectl apply -f manifests/namespace.yaml
+kubectl create secret generic todo-db-secret -n project --from-literal=POSTGRES_PASSWORD=<password>
 kubectl apply -f manifests/
 kubectl apply -f ../todo-app/manifests/
-kubectl get pods,svc,ing
 curl http://localhost:8081/todos
 ```
 
 ## Clean up
 ```
-kubectl delete -f manifests/
+kubectl delete deployment/todo-backend-dep statefulset/todo-db-stset -n project
+kubectl delete service/todo-backend-svc service/todo-db-svc -n project
+kubectl delete configmap/todo-backend-config configmap/todo-db-config secret/todo-db-secret -n project
+# Borra los datos:
+kubectl delete pvc todo-db-data-todo-db-stset-0 -n project
 ```
